@@ -75,7 +75,7 @@ def test_live_threshold_tokens_applies_on_next_turn_without_rebuild(monkeypatch)
 def test_external_context_engine_keeps_its_own_threshold_policy(monkeypatch, caplog):
     """A live config sync must not write built-in compressor fields onto LCM."""
     class ExternalEngine:
-        __slots__ = ("context_length", "threshold_tokens", "model_thresholds")
+        __slots__ = ("context_length", "model_thresholds", "threshold_tokens")
 
         def __init__(self):
             self.context_length = 872_000
@@ -326,7 +326,7 @@ def test_post_archive_noop_names_the_actual_reason(tmp_path, monkeypatch, write_
     # The bare stub exactly meets the gate; a successful archive's pointer pushes it below.
     compressor.proactive_prune_min_reclaim_tokens = before - sum(map(_estimate_msg_budget_tokens, candidate))
     if write_fails:
-        monkeypatch.setattr("tools.tool_result_storage.write_pruned_original", lambda *args: None)
+        monkeypatch.setattr("tools.results.write_pruned_original", lambda *args: None)
     with patch.object(compressor, "_warn_reclamation_no_op") as warn:
         result, count = compressor.prune_tool_results_only(messages, current_tokens=600_000)
     assert result is messages and count == 0
