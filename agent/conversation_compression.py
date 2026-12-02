@@ -48,7 +48,7 @@ from agent.session_activity import ActivityProvenance, normalize_activity_proven
 from agent.usage_anchor import set_usage_anchor
 from process_identity import holder_namespace_token
 from session_rules.session_ids import new_session_id as mint_session_id
-from agent.conversation_compression_watermark import held_archive_watermark
+from agent.conversation_compression_watermark import held_archive_watermark, held_history_predates_commit
 from agent.conversation_compression_store import (
     _active_watermark, _capture_authoritative_cooldown_under_lease, _parent_deliberately_ended, _read_conversation,
     _reopen_orphaned_parent, _rollback_durable_cooldown, _session_was_rotated_by_compression,
@@ -173,7 +173,7 @@ def compaction_status_kind(kind: str, text: object) -> str:
 def _refresh_agent_tool_definitions(agent) -> bool:
     """Rebuild agent.tools at the compaction commit boundary (the only moment config reaches a forever-session's
     frozen tool schemas; the prompt cache is already invalid). Returns True when tools were added."""
-    from tools.mcp_tool_agent import refresh_agent_mcp_tools
+    from agent.tool_snapshot import refresh_agent_mcp_tools
     added = refresh_agent_mcp_tools(agent, content_aware=True)
     if added:
         logger.info("Compaction tool refresh added tools: %s", sorted(added))
@@ -712,7 +712,7 @@ def _get_compress_timeout_executor():
     executor = _compress_timeout_executor
     if executor is not None:
         return executor
-    from tools.daemon_pool import DaemonThreadPoolExecutor
+    from agent.daemon_pool import DaemonThreadPoolExecutor
     with _compress_timeout_executor_lock:
         if _compress_timeout_executor is None:
             # Small pool sized for live compress + cancelled workers winding down, not asyncio's min(32, cpu+4).
@@ -3198,7 +3198,7 @@ def _publish_rotated_compaction(
                  else agent._session_db.get_session_title(agent.session_id))
     new_session_id = mint_session_id()
     from agent.context_compressor import _DB_PERSISTED_MARKER
-    from tools.approval_yolo import with_session_yolo
+    from approval.yolo import with_session_yolo
     child = dict(
         source=_compression_child_source(agent, old_session_id), model=agent.model,
         model_config=with_session_yolo(agent._session_init_model_config, old_session_id),
@@ -3890,13 +3890,13 @@ def _route_codex_compaction(
 
 
 def _refresh_main_credential(agent: Any) -> None:
-    """Re-resolve a rotating Anthropic OAuth token so the summary call never carries a revoked one."""
-    if getattr(agent, "api_mode", None) != "anthropic_messages":
-        return
+    """Re-resolve a rotating Anthropic OAuth token, then hand the compressor the agent's live key (#138469)."""
     refresh = getattr(agent, "_try_refresh_anthropic_client_credentials", None)
-    if callable(refresh):
+    if getattr(agent, "api_mode", None) == "anthropic_messages" and callable(refresh):
         with _swallow("pre-compression credential refresh failed: %s"):
             refresh()
+    if callable(adopt := getattr(getattr(agent, "context_compressor", None), "adopt_main_credential", None)):
+        adopt(agent)
 
 
 def _announce_compression_start(
@@ -4020,15 +4020,15 @@ def compress_context(
     except BaseException:
         lease.release()
         raise
-    if not current:
+    # A rotated parent adopts its live child; a contender queued behind a committed compaction holds pre-commit history (#134239).
+    _adopted = current and _adopt_if_parent_rotated(agent, lease, messages, system_message, attempt=attempt, approx_tokens=approx_tokens)
+    if _adopted:
+        return _adopted
+    if not current or (in_place and held_history_predates_commit(
+            lease.sid, messages, verbatim_tail, persistence=lease.store)):
         _emit_aborted_attempt_telemetry(agent, attempt.started_at, "snapshot_stale", attempt.seed)
         lease.release()
         return messages, _existing_system_prompt(agent, system_message)
-    _adopted = _adopt_if_parent_rotated(
-        agent, lease, messages, system_message, attempt=attempt, approx_tokens=approx_tokens,
-    )
-    if _adopted is not None:
-        return _adopted
 
     # Snapshot durable cooldown only once we own the lease. Runs for force=True
     # too but skips the automatic breaker gate: manual compression retries now.
