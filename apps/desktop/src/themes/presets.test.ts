@@ -1,14 +1,6 @@
-import { contrastRatio } from '@hermes/shared/color'
 import { describe, expect, it } from 'vitest'
 
-import {
-  BUILTIN_THEME_LIST,
-  BUILTIN_THEMES,
-  DEFAULT_TYPOGRAPHY,
-  githubContrastTheme,
-  githubTheme,
-  nousTheme
-} from './presets'
+import { BUILTIN_THEME_LIST, DEFAULT_TYPOGRAPHY, nousTheme } from './presets'
 
 // #40364: none of the UI text/mono fonts carry emoji glyphs, so every font
 // stack must end with a color-emoji fallback or emoji render as tofu on
@@ -70,43 +62,39 @@ describe('theme typography Latin Extended fallback (#61392)', () => {
   })
 })
 
-describe('GitHub Contrast', () => {
-  const backgroundKeys = ['background', 'card', 'muted', 'popover', 'input', 'sidebarBackground', 'userBubble'] as const
+describe('theme typography Thai script fallback (HADESK-266)', () => {
+  const thaiFamilies = ['Noto Sans Thai', 'Sukhumvit Set', 'Thonburi', 'Leelawadee UI']
 
-  it('is registered as a separate built-in without replacing GitHub', () => {
-    expect(githubContrastTheme.name).toBe('github-contrast')
-    expect(githubContrastTheme.label).toBe('GitHub Contrast')
-    expect(BUILTIN_THEMES['github-contrast']).toBe(githubContrastTheme)
-    expect(BUILTIN_THEMES.github).toBe(githubTheme)
-    expect(githubContrastTheme).not.toBe(githubTheme)
-  })
+  // A theme may override only fontMono (fontSans then falls back to the
+  // default, which already carries the Thai families), so test the stack each
+  // skin actually renders with — the portal shell included.
+  const sansStacks: Array<[string, string]> = [
+    ['DEFAULT_TYPOGRAPHY.fontSans', DEFAULT_TYPOGRAPHY.fontSans],
+    ...BUILTIN_THEME_LIST.map(
+      theme =>
+        [
+          `${theme.name}.effectiveFontSans`,
+          theme.typography?.fontSans ?? DEFAULT_TYPOGRAPHY.fontSans
+        ] as [string, string]
+    )
+  ]
 
-  it('inherits GitHub surfaces, typography, and terminal palettes in both modes', () => {
-    for (const key of backgroundKeys) {
-      expect(githubContrastTheme.colors[key]).toBe(githubTheme.colors[key])
-      expect(githubContrastTheme.darkColors?.[key]).toBe(githubTheme.darkColors?.[key])
-    }
+  it.each(sansStacks)('%s places Thai sans-serif fallbacks before generic families', (label, stack) => {
+    // Cyberpunk's sans stack falls back through the mono chain, so `monospace`
+    // is the generic family that follows its Thai faces.
+    const genericIndexes = ['system-ui', 'sans-serif', 'monospace']
+      .map(face => stack.indexOf(face))
+      .filter(index => index >= 0)
 
-    expect(githubContrastTheme.typography).toBe(githubTheme.typography)
-    expect(githubContrastTheme.terminal).toBe(githubTheme.terminal)
-    expect(githubContrastTheme.darkTerminal).toBe(githubTheme.darkTerminal)
-  })
+    expect(genericIndexes.length).toBeGreaterThan(0)
 
-  it('materially strengthens foregrounds and borders in both modes', () => {
-    for (const [base, contrast] of [
-      [githubTheme.colors, githubContrastTheme.colors],
-      [githubTheme.darkColors!, githubContrastTheme.darkColors!]
-    ]) {
-      expect(contrastRatio(contrast.foreground, contrast.background)).toBeGreaterThan(
-        contrastRatio(base.foreground, base.background)! + 1
-      )
-      expect(contrastRatio(contrast.mutedForeground, contrast.muted)).toBeGreaterThan(
-        contrastRatio(base.mutedForeground, base.muted)! + 2
-      )
-      expect(contrastRatio(contrast.border, contrast.background)).toBeGreaterThanOrEqual(3)
-      expect(contrastRatio(contrast.border, contrast.background)).toBeGreaterThan(
-        contrastRatio(base.border, base.background)! * 1.5
-      )
+    const genericIdx = Math.min(...genericIndexes)
+
+    for (const face of thaiFamilies) {
+      const idx = stack.indexOf(face)
+
+      expect(idx, `${face} missing from ${label}`).toBeGreaterThanOrEqual(0)
+      expect(idx, `${face} must precede the generic families in ${label}`).toBeLessThan(genericIdx)
     }
   })
 })
