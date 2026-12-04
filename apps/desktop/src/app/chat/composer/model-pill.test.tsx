@@ -4,7 +4,7 @@ import { useContext } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChatBarState } from '@/app/chat/composer/types'
-import { type SessionView, SessionViewProvider } from '@/app/chat/session-view'
+import { EMPTY_SESSION_USAGE, type SessionView, SessionViewProvider } from '@/app/chat/session-view'
 import { ModelMenuCloseContext } from '@/app/shell/model-menu-panel'
 import { registry } from '@/contrib/registry'
 import { formatModelPillLabel } from '@/lib/model-status-label'
@@ -161,7 +161,8 @@ describe('ModelPill per-surface model label', () => {
       $runtimeId: atom('tile-runtime'),
       $storedId: atom('stored-tile'),
       $transcriptStoredId: atom('stored-tile'),
-      $turnStartedAt: atom<number | null>(null)
+      $turnStartedAt: atom<number | null>(null),
+      $usage: atom(EMPTY_SESSION_USAGE)
     }
 
     render(

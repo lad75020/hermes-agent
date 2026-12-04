@@ -1,5 +1,7 @@
+import { mergeUsage } from '@hermes/shared'
 import { useEffect } from 'react'
 
+import { EMPTY_SESSION_USAGE } from '@/app/chat/session-view'
 import {
   extendRefreshPageToOverlap,
   graftRefreshedTailOntoBackfill,
@@ -603,6 +605,7 @@ export function useSessionTileDelegate({
               // The deferred build reports the session's own effort later (#79807).
               ...markReasoningEffortPending(state),
               ...tileResumeRuntimeFields(info, state, runtimeId, owner),
+              ...(info?.usage ? { usage: mergeUsage(state.usage ?? EMPTY_SESSION_USAGE, info.usage) } : {}),
               awaitingResponse: running && !resumed.inflight?.assistant,
               busy: running,
               messages

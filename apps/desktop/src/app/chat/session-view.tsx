@@ -14,11 +14,13 @@ import {
   $currentReasoningEffort,
   $currentReasoningEffortWire,
   $currentServiceTier,
+  $currentUsage,
   $messages,
   $selectedStoredSessionId,
   $turnStartedAt
 } from '@/store/session'
 import { $sessionStates } from '@/store/session-states'
+import type { UsageStats } from '@/types/hermes'
 
 import { lastVisibleMessageIsUser } from './thread-loading'
 
@@ -71,7 +73,10 @@ export interface SessionView {
   $reasoningEffortPending: ReadableAtom<boolean>
   /** Gateway-reported level the route sends for `$reasoningEffort` ('' = unknown). */
   $reasoningEffortWire: ReadableAtom<string>
+  $usage: ReadableAtom<UsageStats>
 }
+
+export const EMPTY_SESSION_USAGE: UsageStats = { calls: 0, input: 0, output: 0, total: 0 }
 
 /** The active session's own slice, or `undefined` while it's a draft. */
 const $primaryState = computed([$activeSessionId, $sessionStates], (runtimeId, states) =>
@@ -103,6 +108,11 @@ const $primaryMessages = primaryField<ChatMessage[]>(state => state.messages, $m
  */
 const $primaryBusy = computed([$primaryState, $busy, $selectedStoredSessionId], (state, draftBusy, selected) =>
   state ? state.busy : selected ? false : draftBusy
+)
+
+// A cold resume must not inherit the previous chat's usage from the draft mirror.
+const $primaryUsage = computed([$primaryState, $currentUsage, $selectedStoredSessionId], (state, draftUsage, selected) =>
+  state ? (state.usage ?? EMPTY_SESSION_USAGE) : selected ? EMPTY_SESSION_USAGE : draftUsage
 )
 
 /** Whether a slice's effort is still unknown: marked pending by the resume and
@@ -138,7 +148,8 @@ export const PRIMARY_SESSION_VIEW: SessionView = {
   $runtimeId: $activeSessionId,
   $storedId: $selectedStoredSessionId,
   $transcriptStoredId: computed($primaryState, state => state?.storedSessionId ?? null),
-  $turnStartedAt: primaryField<number | null>(state => state.turnStartedAt, $turnStartedAt)
+  $turnStartedAt: primaryField<number | null>(state => state.turnStartedAt, $turnStartedAt),
+  $usage: $primaryUsage
 }
 
 const SessionViewContext = createContext<SessionView>(PRIMARY_SESSION_VIEW)

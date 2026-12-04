@@ -3,7 +3,7 @@ import { atom } from 'nanostores'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { ChatBarState } from '@/app/chat/composer/types'
-import { PRIMARY_SESSION_VIEW, type SessionView, SessionViewProvider } from '@/app/chat/session-view'
+import { EMPTY_SESSION_USAGE, PRIMARY_SESSION_VIEW, type SessionView, SessionViewProvider } from '@/app/chat/session-view'
 import { applySessionInfoStatePatch, sessionInfoStatePatch } from '@/app/session/hooks/use-message-stream/utils'
 import { createClientSessionState } from '@/lib/chat-runtime'
 import {
@@ -41,7 +41,8 @@ const tileView = (reasoningEffort: string, reasoningEffortWire = ''): SessionVie
   $runtimeId: atom('tile-runtime'),
   $storedId: atom('stored-tile'),
   $transcriptStoredId: atom('stored-tile'),
-  $turnStartedAt: atom<number | null>(null)
+  $turnStartedAt: atom<number | null>(null),
+  $usage: atom(EMPTY_SESSION_USAGE)
 })
 
 afterEach(() => {

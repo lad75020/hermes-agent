@@ -99,6 +99,13 @@ describe('primary session view reads its own session slice', () => {
     expect(PRIMARY_SESSION_VIEW.$busy.get()).toBe(false)
   })
 
+  it('does not show the previous session’s token totals while a different session resumes', () => {
+    $currentUsage.set({ calls: 9, input: 900, output: 90, total: 990 })
+    $selectedStoredSessionId.set('stored-runtime-b')
+
+    expect(PRIMARY_SESSION_VIEW.$usage.get()).toEqual({ calls: 0, input: 0, output: 0, total: 0 })
+  })
+
   it('returns to the draft atoms when the active session state is dropped', () => {
     publishSessionState('runtime-a', stateWith('runtime-a', 'session A turn', true))
     $activeSessionId.set('runtime-a')
