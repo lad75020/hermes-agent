@@ -5,6 +5,8 @@
  * in the transcript must survive the resume reconciliation.
  */
 
+import { type TestInfo } from '@playwright/test'
+
 import { CORRECTION_SWITCH_TRIGGER, MOCK_REPLY } from '../../../tests-js/scripts/mock-server'
 
 import { type MockBackendFixture, setupMockBackend, waitForAppReady } from './fixtures'
@@ -183,8 +185,7 @@ test.describe('correction session switch', () => {
     fixture = null
   })
 
-  test('keeps a live correction in place and does not duplicate its original prompt after switching sessions', async () => {
-    const testInfo = test.info()
+  test('keeps a live correction in place and does not duplicate its original prompt after switching sessions', async ({}, testInfo: TestInfo) => {
     const { page } = fixture!
 
     // A blank draft does not exercise session hydration. Seed a real second
@@ -242,8 +243,7 @@ test.describe('correction session switch', () => {
       .toEqual([ORIGINAL_PROMPT, CORRECTION, CORRECTED_REPLY])
   })
 
-  test('keeps an inference-time correction visible through a warm session switch', async () => {
-    const testInfo = test.info()
+  test('keeps an inference-time correction visible through a warm session switch', async ({}, testInfo: TestInfo) => {
     const { mock, page } = fixture!
 
     await send(page, OTHER_SESSION_PROMPT)

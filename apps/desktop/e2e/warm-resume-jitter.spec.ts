@@ -30,6 +30,8 @@
  * Prerequisite: `pnpm run build` must have been run so dist/ exists.
  */
 
+import type { Page } from '@playwright/test'
+
 import { writeEnvFile, writeMockProviderConfig } from '../../../tests-js/scripts/mock-provider-config'
 import { startMockServer } from '../../../tests-js/scripts/mock-server'
 
@@ -41,7 +43,7 @@ import {
   waitForAppReady,
 } from './fixtures'
 import { RealSessionBuilder } from './real-session-builder'
-import { expect, type Page, test } from './test'
+import { expect, test } from './test'
 
 const SESSION_TITLE = 'E2E Warm Resume Jitter Test'
 
