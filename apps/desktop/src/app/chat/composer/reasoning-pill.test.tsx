@@ -40,8 +40,8 @@ const tileView = (reasoningEffort: string, reasoningEffortWire = ''): SessionVie
   $reasoningEffortWire: atom(reasoningEffortWire),
   $runtimeId: atom('tile-runtime'),
   $storedId: atom('stored-tile'),
-  $turnStartedAt: atom<number | null>(null),
-  $usage: atom({ calls: 0, input: 0, output: 0, total: 0 })
+  $transcriptStoredId: atom('stored-tile'),
+  $turnStartedAt: atom<number | null>(null)
 })
 
 afterEach(() => {

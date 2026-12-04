@@ -82,6 +82,7 @@ function view(sessionId: string): SessionView {
     $reasoningEffortWire: atom(''),
     $runtimeId: atom(sessionId),
     $storedId: atom(sessionId),
+    $transcriptStoredId: atom(sessionId),
     $turnStartedAt: atom(null),
     $usage: atom({ calls: 0, input: 0, output: 0, total: 0 }),
     kind: 'primary'
