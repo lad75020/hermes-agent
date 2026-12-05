@@ -14,7 +14,13 @@ import {
   PROMPT_SUBMIT_REQUEST_TIMEOUT_MS
 } from '@/hermes'
 import { translateNow } from '@/i18n/runtime'
-import { type ChatMessage, chatMessageText, type GatewayEventPayload, toChatMessages } from '@/lib/chat-messages'
+import {
+  type ChatMessage,
+  chatMessageText,
+  type GatewayEventPayload,
+  rearmRunningToolTail,
+  toChatMessages
+} from '@/lib/chat-messages'
 import { markReasoningEffortPending } from '@/lib/chat-runtime'
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
 import { noteMessageSent } from '@/store/desktop-metrics'
@@ -608,7 +614,7 @@ export function useSessionTileDelegate({
               ...(info?.usage ? { usage: mergeUsage(state.usage ?? EMPTY_SESSION_USAGE, info.usage) } : {}),
               awaitingResponse: running && !resumed.inflight?.assistant,
               busy: running,
-              messages
+              messages: running ? rearmRunningToolTail(messages) : messages
             }
           },
           storedSessionId
