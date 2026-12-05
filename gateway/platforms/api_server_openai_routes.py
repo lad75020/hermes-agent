@@ -24,7 +24,7 @@ from gateway.platforms.api_server_request_cancel import APIRequestCancellationMi
 try:
     from aiohttp import web
 except ImportError:  # pragma: no cover - mirrors api_server's optional import
-    web = None  # type: ignore[assignment]
+    web: Any = None
 
 # Logger parity with the origin module (moved log records keep their name).
 logger = logging.getLogger("gateway.platforms.api_server")
@@ -828,8 +828,8 @@ class OpenAICompatRoutesMixin(APIRequestCancellationMixin):
         return _approval_notify, _on_done
 
     def _parse_profile_header(
-        self, request: "web.Request"
-    ) -> tuple[str, Optional["web.Response"]]:
+        self, request: web.Request
+    ) -> tuple[str, Optional[web.Response]]:
         """Extract and validate X-Hermes-Profile, defaulting to the base profile."""
         from gateway.platforms.api_server import _openai_error
         raw = request.headers.get("X-Hermes-Profile", "").strip() or "default"
@@ -953,7 +953,7 @@ class OpenAICompatRoutesMixin(APIRequestCancellationMixin):
         # Preserve insertion order while removing duplicates.
         return list(dict.fromkeys(params))
 
-    async def _handle_profiles(self, request: "web.Request") -> "web.Response":
+    async def _handle_profiles(self, request: web.Request) -> web.Response:
         """GET /v1/profiles — return Hermes profiles available to X-Hermes-Profile."""
         from gateway.platforms.api_server import _openai_error
         auth_err = self._check_auth(request)
@@ -1005,7 +1005,7 @@ class OpenAICompatRoutesMixin(APIRequestCancellationMixin):
         aliases = {"approve": "once", "allow": "once", "yes": "once", "no": "deny"}
         return aliases.get(normalized, normalized)
 
-    async def _handle_approvals(self, request: "web.Request") -> "web.Response":
+    async def _handle_approvals(self, request: web.Request) -> web.Response:
         """GET /v1/approvals — list pending approval requests in this API process."""
         from gateway.platforms.api_server import _openai_error, _coerce_request_bool
         auth_err = self._check_auth(request)
@@ -1024,7 +1024,7 @@ class OpenAICompatRoutesMixin(APIRequestCancellationMixin):
             "count": len(approvals),
         })
 
-    async def _handle_approval_resolve(self, request: "web.Request") -> "web.Response":
+    async def _handle_approval_resolve(self, request: web.Request) -> web.Response:
         """POST /v1/approvals/resolve — resolve FIFO approval by session_key."""
         from gateway.platforms.api_server import _openai_error, _coerce_request_bool
         auth_err = self._check_auth(request)
@@ -1112,7 +1112,7 @@ class OpenAICompatRoutesMixin(APIRequestCancellationMixin):
         agent_task.add_done_callback(_done)
         return agent_task, agent_ref
 
-    async def _handle_chat_completions(self, request: web.Request) -> web.Response:
+    async def _handle_chat_completions(self, request: web.Request) -> web.StreamResponse:
         """POST /v1/chat/completions — OpenAI Chat Completions format."""
         from gateway.platforms.api_server import (
             ThreadSafeAsyncQueue, _api_request_profile, _chat_usage_payload, _coerce_request_bool,
@@ -1617,7 +1617,7 @@ class OpenAICompatRoutesMixin(APIRequestCancellationMixin):
                     replay['response'], headers=replay.get('headers') or {})
         return durable_key, idempotency_scope, idempotency_key, None
 
-    async def _handle_responses(self, request: web.Request) -> web.Response:
+    async def _handle_responses(self, request: web.Request) -> web.StreamResponse:
         """POST /v1/responses — OpenAI Responses API format."""
         from gateway.platforms.api_server import (
             ThreadSafeAsyncQueue, _coerce_request_bool,
