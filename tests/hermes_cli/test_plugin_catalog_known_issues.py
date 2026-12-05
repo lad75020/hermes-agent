@@ -1,12 +1,11 @@
 """#124058: catalog ``known_issues`` is an informational field.
 
-The catalog (``plugin-catalog/hindsight.yaml``) documents in prose that
-``local_embedded`` mode is unsupported on PM-managed Hermes with the current
-pin (it calls the retired lazy-install path for ``hindsight-all`` and loops
-update takeovers). The field is machine-readable but informational: it must
-parse and round-trip, and the install summaries must surface the text — it
-must never block an install (the guard belongs at the mode-selection seam;
-see teknium1's review on #124037 and #122341 / #123771).
+The catalog (``plugin-catalog/hindsight.yaml``) carries informational notes
+about Hindsight's PM-managed local-embedded/update limitations. Dependency
+installation now uses the locked PM extras rather than the retired
+``tools.lazy_deps`` path. The field must still parse and round-trip, and install
+summaries must surface it — it must never block an install (the guard belongs
+at the mode-selection seam; see teknium1's review on #124037 and #122341 / #123771).
 """
 
 from pathlib import Path

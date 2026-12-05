@@ -7,8 +7,6 @@ disable warning should point the user at the fix rather than just echoing
 `No module named 'hindsight'`.
 """
 
-import sys
-
 import plugins.memory.hindsight as hs
 from plugins.memory.hindsight import HindsightMemoryProvider, _local_runtime_hint
 
@@ -17,7 +15,8 @@ def test_hint_for_missing_hindsight_all():
     hint = _local_runtime_hint("No module named 'hindsight'")
     assert "hindsight-all" in hint
     assert "hermes memory setup" in hint
-    assert sys.executable in hint
+    assert "PM-managed" in hint
+    assert "uv pip install" not in hint
 
 
 def test_hint_for_missing_hindsight_embed():

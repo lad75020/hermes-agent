@@ -7,7 +7,6 @@ import contextlib
 import importlib
 import logging
 import os
-import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -91,8 +90,7 @@ def _local_runtime_hint(reason: str | None) -> str:
     text = (reason or "").lower()
     if "no module named" in text and any(m in text for m in ("hindsight'", 'hindsight"', "hindsight_embed")):
         return (
-            f" Install the embedded runtime with: uv pip install --python "
-            f"{sys.executable} hindsight-all — or run 'hermes memory setup'. "
+            " Run 'hermes memory setup' to install the PM-managed 'hindsight-all' extra. "
             "(local_embedded needs the 'hindsight-all' package, which provides the "
             "top-level 'hindsight' module; 'hindsight-client' alone only covers "
             "cloud / local_external.)"
