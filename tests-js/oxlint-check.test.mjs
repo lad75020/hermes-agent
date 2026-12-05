@@ -162,6 +162,25 @@ describe('oxlint-check.mjs diff-scoped warning ratchet', () => {
     expect(errRes.stderr).toContain('error')
   }, SPAWN_TIMEOUT_MS)
 
+  test('treats a zero-file diagnostic from an ignored target as a no-op', () => {
+    const dir = initFixtureRepo('export const a = 1\n')
+    const fakeOxlint = path.join(dir, 'node_modules', 'oxlint', 'bin', 'oxlint')
+    mkdirSync(path.dirname(fakeOxlint), { recursive: true })
+    writeFileSync(
+      fakeOxlint,
+      [
+        "process.stderr.write('No files found to lint. Please check your paths and ignore patterns.\\n')",
+        "process.stderr.write('{ \\\"diagnostics\\\": [], \\\"number_of_files\\\": 0 }\\n')",
+        'process.exit(1)'
+      ].join('\n')
+    )
+
+    const res = runCheck(dir)
+    expect(res.status).toBe(0)
+    expect(res.stdout).toContain('oxlint: no matching files; skipped')
+    expect(res.stderr).toBe('')
+  }, SPAWN_TIMEOUT_MS)
+
   test('catches warnings introduced on an unchanged line by a deletion-only edit while keeping shifted pre-existing warnings non-blocking', () => {
     const dir = makeTempDir('oxlint-deletion-only-')
     git(dir, 'init', '-q')

@@ -684,6 +684,17 @@ export function runOxlintCheck(argv, { cwd = process.cwd() } = {}) {
     return 1
   }
 
+  // Oxlint 1.x exits non-zero when every provided path is ignored (for example
+  // a generated shared contract), even though it reports zero files and zero
+  // diagnostics. This is a no-op lint scope, not a lint failure.
+  const rawOutput = `${res.stdout ?? ''}\n${res.stderr ?? ''}`
+  const noMatchingFiles = /No files found to lint\. Please check your paths and ignore patterns\./i.test(rawOutput)
+  const zeroFiles = /"number_of_files"\s*:\s*0\b/.test(rawOutput) || /Finished in .* on 0 files with .* rules/i.test(rawOutput)
+  if (noMatchingFiles && zeroFiles) {
+    process.stdout.write('oxlint: no matching files; skipped\n')
+    return 0
+  }
+
   let parsed
   try {
     parsed = JSON.parse(res.stdout)

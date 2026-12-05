@@ -64,7 +64,7 @@ def _clean_env(tmp_path, monkeypatch):
 
     # These tests provide client doubles, so they must not attempt a network
     # install merely because the optional SDK is absent from the test env.
-    monkeypatch.setattr("tools.lazy_deps.ensure", lambda *args, **kwargs: None)
+    monkeypatch.setattr("pm.extras.ensure_import", lambda *args, **kwargs: None)
 
     # The retain-operation path imports this exception solely to classify a
     # fake client's response. Supply the smallest matching SDK surface so the
@@ -151,8 +151,8 @@ def _assert_cloud_client_lazy_installed_before_import(tmp_path, monkeypatch, mod
     provider = _provider_for_mode(tmp_path, monkeypatch, mode)
     ensure_calls = []
 
-    def fake_ensure(feature, prompt=True):
-        ensure_calls.append((feature, prompt))
+    def fake_ensure(extra):
+        ensure_calls.append(extra)
 
     class FakeHindsight:
         def __init__(self, **kwargs):
@@ -162,17 +162,17 @@ def _assert_cloud_client_lazy_installed_before_import(tmp_path, monkeypatch, mod
 
     def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
         if name == "hindsight_client":
-            if ensure_calls != [("memory.hindsight", False)]:
+            if ensure_calls != ["hindsight-client"]:
                 raise ModuleNotFoundError("No module named 'hindsight_client'")
             return SimpleNamespace(Hindsight=FakeHindsight)
         return real_import(name, globals, locals, fromlist, level)
 
-    monkeypatch.setattr("tools.lazy_deps.ensure", fake_ensure)
+    monkeypatch.setattr("pm.extras.ensure_import", fake_ensure)
     monkeypatch.setattr(builtins, "__import__", guarded_import)
 
     client = provider._get_client()
 
-    assert ensure_calls == [("memory.hindsight", False)]
+    assert ensure_calls == ["hindsight-client"]
     assert isinstance(client, FakeHindsight)
     assert client.kwargs == {
         "base_url": "http://localhost:9999",
@@ -1631,7 +1631,13 @@ class TestAvailability:
         """The local daemon must not inherit Hermes' MCP 2 dependency graph."""
         from plugins.memory.hindsight.embedded import _IsolatedDaemonEmbedManager
 
-        monkeypatch.setattr("hindsight_embed.__version__", "9.9.9")
+        embed = ModuleType("hindsight_embed")
+        embed.__path__ = []
+        embed.__version__ = "9.9.9"
+        manager = ModuleType("hindsight_embed.daemon_embed_manager")
+        manager.DaemonEmbedManager = type("DaemonEmbedManager", (), {})
+        monkeypatch.setitem(sys.modules, "hindsight_embed", embed)
+        monkeypatch.setitem(sys.modules, "hindsight_embed.daemon_embed_manager", manager)
 
         assert _IsolatedDaemonEmbedManager()._find_api_command() == [
             "uvx",
@@ -1801,7 +1807,7 @@ class TestLoadSimpleEnv:
         """A Notepad-edited .env carries a BOM; the first key must still parse
         instead of becoming '\ufeffHINDSIGHT_LLM_API_KEY'."""
         env_path = tmp_path / ".env"
-        env_path.write_bytes("﻿HINDSIGHT_LLM_API_KEY=sk-test\n".encode("utf-8"))
+        env_path.write_bytes("﻿HINDSIGHT_LLM_API_KEY=sk-test\n".encode())
         values = _load_simple_env(env_path)
         assert values.get("HINDSIGHT_LLM_API_KEY") == "sk-test"
 
@@ -1811,29 +1817,31 @@ class TestPostSetupEnvEncoding:
         """Drive post_setup through the cloud path with piped stdin."""
         import io
 
+        sync_calls = []
         monkeypatch.setattr("hermes_cli.memory_setup._curses_select",
                             lambda *a, **kw: 0)  # cloud mode
         monkeypatch.setattr("hermes_cli.config.save_config", lambda c: None)
-        # Skip the dependency install (now routed through lazy_deps, NS-605).
-        import tools.lazy_deps as lazy_deps_mod
+        # Skip PM dependency sync; these tests exercise setup file encoding.
         monkeypatch.setattr(
-            lazy_deps_mod, "install_specs",
-            lambda *a, **kw: lazy_deps_mod.InstallSpecsResult(ok=True),
+            "pm.client.sync_venv",
+            lambda extras, **kwargs: sync_calls.append((tuple(extras), kwargs)),
         )
         # First line: API key prompt (readline). Second line: API URL (input).
         monkeypatch.setattr(sys, "stdin", io.StringIO("sk-new\n\n"))
 
         provider = HindsightMemoryProvider()
         provider.post_setup(str(tmp_path), {"memory": {}})
+        return sync_calls
 
     def test_bom_first_key_updated_in_place(self, tmp_path, monkeypatch):
         """The setup writer reads the existing .env BOM-tolerantly, so a
         BOM'd first key is matched and rewritten, not duplicated."""
         env_path = tmp_path / ".env"
-        env_path.write_bytes("﻿HINDSIGHT_API_KEY=old\n".encode("utf-8"))
+        env_path.write_bytes("﻿HINDSIGHT_API_KEY=old\n".encode())
 
-        self._run_cloud_post_setup(tmp_path, monkeypatch)
+        sync_calls = self._run_cloud_post_setup(tmp_path, monkeypatch)
 
+        assert sync_calls == [(("hindsight-client",), {"explicit": True})]
         content = env_path.read_text(encoding="utf-8")
         assert content.count("HINDSIGHT_API_KEY=") == 1
         assert "HINDSIGHT_API_KEY=sk-new" in content
@@ -1841,16 +1849,12 @@ class TestPostSetupEnvEncoding:
         assert "﻿" not in content
 
 
-class TestClientAutoUpgradeRoutesThroughLazyDeps:
-    """The initialize()-time hindsight-client auto-upgrade must go through
-    lazy_deps.install_specs() (environment-aware, durable-target on sealed
-    hosted venvs) — never a direct `uv pip install --python sys.executable`
-    subprocess, which fails with EROFS/EACCES on immutable images (NS-605)."""
+class TestClientAutoUpgradeRoutesThroughPM:
+    """The initialize-time client refresh must use PM's locked extra sync."""
 
-    def _init_with_outdated_client(self, tmp_path, monkeypatch, outcome):
+    def _init_with_outdated_client(self, tmp_path, monkeypatch, sync_venv):
         import importlib.metadata as md
         import subprocess as subprocess_mod
-        import tools.lazy_deps as lazy_deps_mod
 
         config_path = tmp_path / "hindsight" / "config.json"
         config_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1863,10 +1867,7 @@ class TestClientAutoUpgradeRoutesThroughLazyDeps:
         monkeypatch.setattr(md, "version", lambda name: "0.0.1")
 
         calls = []
-        monkeypatch.setattr(
-            lazy_deps_mod, "install_specs",
-            lambda specs, **kw: calls.append(tuple(specs)) or outcome,
-        )
+        monkeypatch.setattr("pm.client.sync_venv", sync_venv(calls))
 
         # Regression guard: no direct pip subprocess may run.
         def _no_subprocess(*a, **kw):  # pragma: no cover - fails loudly
@@ -1877,26 +1878,27 @@ class TestClientAutoUpgradeRoutesThroughLazyDeps:
         provider.initialize(session_id="s", hermes_home=str(tmp_path), platform="cli")
         return calls
 
-    def test_upgrade_uses_install_specs_not_subprocess(self, tmp_path, monkeypatch):
-        from plugins.memory.hindsight import _MIN_CLIENT_VERSION
-        from tools.lazy_deps import InstallSpecsResult
+    def test_upgrade_uses_pm_sync_not_subprocess(self, tmp_path, monkeypatch):
+        def capture(calls):
+            return lambda extras, **kwargs: calls.append((tuple(extras), kwargs))
 
-        calls = self._init_with_outdated_client(
-            tmp_path, monkeypatch, InstallSpecsResult(ok=True)
-        )
-        assert calls == [(f"hindsight-client>={_MIN_CLIENT_VERSION}",)]
+        calls = self._init_with_outdated_client(tmp_path, monkeypatch, capture)
+        assert calls == [(("hindsight-client",), {"automatic": ["hindsight-client"]})]
 
     def test_blocked_upgrade_is_nonfatal_and_surfaces_reason(
         self, tmp_path, monkeypatch, caplog
     ):
         import logging
-        from tools.lazy_deps import InstallSpecsResult
+
+        def blocked(calls):
+            def sync(extras, **kwargs):
+                calls.append((tuple(extras), kwargs))
+                raise RuntimeError("runtime installs are disabled on this deployment")
+            return sync
 
         with caplog.at_level(logging.WARNING):
             calls = self._init_with_outdated_client(
-                tmp_path, monkeypatch,
-                InstallSpecsResult(ok=False, blocked=True,
-                                   reason="runtime installs are disabled on this deployment"),
+                tmp_path, monkeypatch, blocked,
             )
         assert len(calls) == 1  # attempted exactly once, init still completed
         assert any("runtime installs are disabled" in r.getMessage()
@@ -1950,7 +1952,7 @@ class TestMultiplexBackgroundScope:
         reset_hermes_home_override(home_tok)
 
     def test_writer_thread_resolves_profile_secret(self, scoped_embedded):
-        created, home = scoped_embedded
+        created, _home = scoped_embedded
         p = HindsightMemoryProvider()
         p._mode = "local_embedded"
         p._config = {"profile": "hermes", "llm_provider": "openai", "llm_model": "m"}

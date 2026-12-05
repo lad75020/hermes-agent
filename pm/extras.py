@@ -39,6 +39,8 @@ ANCHORS: dict[str, str | tuple[str, ...]] = {
     "wake-sherpa": "sherpa_onnx",
     "wake-porcupine": "pvporcupine",
     "fal": "fal_client",
+    "hindsight-client": "hindsight_client",
+    "hindsight-all": "hindsight",
     "messaging": "telegram",
     "telegram": "telegram",
     "discord": "discord",

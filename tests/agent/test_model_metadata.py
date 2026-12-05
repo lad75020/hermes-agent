@@ -783,9 +783,8 @@ class TestCodexOAuthContextLength:
             )
         assert ctx == 272_000
 
-    # Table-driven contract (#92797 review): the offline allowlist answers
-    # validity (is_codex_context_variant) and the budget without a catalog
-    # window; the wire strips the suffix syntactically for every row.
+    # Table-driven contract (#92797 review): the offline allowlist controls validity/budget;
+    # wire serialization strips the suffix syntactically.
     # (model_id, is_valid_variant, expected_ctx, expected_wire_model)
     _900K_TABLE = [
         ("gpt-5.6-sol-900k",              True,  900_000, "gpt-5.6-sol"),

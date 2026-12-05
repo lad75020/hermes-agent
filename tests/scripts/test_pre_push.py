@@ -56,6 +56,7 @@ def test_plan_checks_handles_dependents_deletions_and_package_owned_typecheck(tm
     for rel in (
         "pkg/mod.py",
         "apps/shared/src/format.ts",
+        "apps/shared/src/gateway-contract.generated.ts",
         "ui-tui/packages/hermes-ink/src/box.ts",
         "apps/desktop/src/app.tsx",
         "apps/desktop/scripts/helper.mjs",
@@ -69,18 +70,31 @@ def test_plan_checks_handles_dependents_deletions_and_package_owned_typecheck(tm
         p.write_text("", encoding="utf-8")
 
     # Editing apps/shared expands typecheck to dependent workspaces (desktop, web, ui-tui)
-    # via package-owned `pnpm --dir <ws> run typecheck`, while oxlint stays scoped to shared.
+    # via package-owned `pnpm --dir <ws> run typecheck`; shared uses the scoped runner to handle
+    # generated/ignored inputs without asking oxlint to lint zero files.
     shared_jobs, shared_notes = pre_push.plan_checks(
         repo, ["apps/shared/src/format.ts"], "base", "head", ruff_cmd=["ruff"], has_js_tools=True
     )
     shared_labels = [j.label for j in shared_jobs]
     assert not shared_notes
     assert "oxlint (shared, 1 file(s))" in shared_labels
+    shared_oxlint = next(j for j in shared_jobs if j.label == "oxlint (shared, 1 file(s))")
+    assert shared_oxlint.argv == (
+        "node", str(repo / "scripts/ci/oxlint-check.mjs"), "--base", "base", "src/format.ts"
+    )
     assert not any(label.startswith("oxlint (desktop") or label.startswith("oxlint (web") for label in shared_labels)
     for ws in ("shared", "desktop", "web", "ui-tui"):
         assert f"typecheck ({ws})" in shared_labels
     tc_job = next(j for j in shared_jobs if j.label == "typecheck (desktop)")
     assert tc_job.argv == ("pnpm", "--dir", "apps/desktop", "run", "typecheck")
+
+    generated_jobs, generated_notes = pre_push.plan_checks(
+        repo, ["apps/shared/src/gateway-contract.generated.ts"], "base", "head",
+        ruff_cmd=["ruff"], has_js_tools=True,
+    )
+    generated_oxlint = next(j for j in generated_jobs if j.label == "oxlint (shared, 1 file(s))")
+    assert generated_oxlint.argv[:2] == ("node", str(repo / "scripts/ci/oxlint-check.mjs"))
+    assert not generated_notes
 
     # Deleting a TS module (path absent on disk) still triggers workspace typecheck, not 0 checks.
     del_jobs, _ = pre_push.plan_checks(
