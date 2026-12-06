@@ -12,7 +12,7 @@ import {
 import { atom } from 'nanostores'
 import { createRoot } from 'react-dom/client'
 
-import { type SessionView, SessionViewProvider } from '@/app/chat/session-view'
+import { EMPTY_SESSION_USAGE, type SessionView, SessionViewProvider } from '@/app/chat/session-view'
 import { MESSAGE_PARTS_COMPONENTS } from '@/components/assistant-ui/thread/message-parts'
 import { DelegateTool } from '@/components/assistant-ui/tool/delegate'
 import { toolEntryDisclosureId } from '@/components/assistant-ui/tool/fallback-model'
@@ -270,6 +270,7 @@ const sessionView: SessionView = {
   $storedId: atom<string | null>(SESSION),
   $transcriptStoredId: atom<string | null>(SESSION),
   $turnStartedAt: atom<null | number>(null),
+  $usage: atom(EMPTY_SESSION_USAGE),
   kind: 'primary'
 }
 

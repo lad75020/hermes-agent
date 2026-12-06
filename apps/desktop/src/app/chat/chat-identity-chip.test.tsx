@@ -5,6 +5,7 @@ import type * as React from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { EMPTY_SESSION_USAGE } from '@/app/chat/session-view'
 import { PaneGroupContext } from '@/components/pane-shell/pane-visibility'
 import { registry } from '@/contrib'
 import { CHAT_HEADER_IDENTITY_AREA, type ChatHeaderIdentityContribution } from '@/lib/chat-header-identity'
@@ -115,7 +116,8 @@ function tileView(storedId: string, messages: ChatMessage[]): SessionView {
     $runtimeId: atom('runtime-tile-bot-chat'),
     $storedId: atom(storedId),
     $transcriptStoredId: atom(storedId),
-    $turnStartedAt: atom(null)
+    $turnStartedAt: atom(null),
+    $usage: atom(EMPTY_SESSION_USAGE)
   }
 }
 
