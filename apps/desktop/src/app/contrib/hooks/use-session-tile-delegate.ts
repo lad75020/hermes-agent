@@ -23,7 +23,7 @@ import {
 } from '@/lib/chat-messages'
 import { markReasoningEffortPending } from '@/lib/chat-runtime'
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
-import { noteMessageSent } from '@/store/desktop-metrics'
+import { noteSentMessage } from '@/store/ia-first-result'
 import { notify } from '@/store/notifications'
 import {
   isReadOnlyRuntimeId,
@@ -649,7 +649,6 @@ export function useSessionTileDelegate({
               requestForStoredSession<T>(storedSessionId, method, params ?? {}, timeoutMs)
           : requestGateway
 
-        noteMessageSent($sessionTiles.get().find(tile => tile.runtimeId === runtimeId)?.workspaceMode ?? 'sessions')
         let acceptedRuntimeId = runtimeId
 
         await withSessionNotFoundResume(
@@ -664,6 +663,10 @@ export function useSessionTileDelegate({
             }
           }
         )
+
+        // Counted once taken (noteSentMessage), from the tile that took it.
+        const sentFrom = $sessionTiles.get().find(tile => tile.runtimeId === acceptedRuntimeId)
+        noteSentMessage(sentFrom?.workspaceMode ?? 'sessions')
 
         return {
           runtimeSessionId: acceptedRuntimeId,
