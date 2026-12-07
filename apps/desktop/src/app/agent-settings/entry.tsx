@@ -1,6 +1,7 @@
 import { Suspense, useRef, useState } from 'react'
 import { Navigate, useLocation } from 'react-router'
 
+import { pluginSettingsRouteFrom } from '@/contrib/settings-pages'
 import { lazyView } from '@/lib/lazy-view'
 import { usePortalShell } from '@/store/shell-variant'
 
@@ -18,18 +19,19 @@ const AgentSettingsView = lazyView(async () => (await import('./index')).AgentSe
 /** The rail warms this chunk too, so an agent page paints without a second Suspense wait. */
 export const preloadAgentSettingsView = AgentSettingsView.preload
 
-/** An explicit agent route opens the redesign's owner-pinned agent page. Classic has no agent page:
- *  an agent-only tab redirects to Profiles, every other Settings route stays exactly as it was. */
+/** An explicit agent route opens the Portal's owner-pinned page. In Classic,
+ *  agent-only tabs and pinned plugin details redirect to Profiles. */
 export function SettingsView(props: SettingsPageProps) {
   const redesigned = usePortalShell()
   const { search } = useLocation()
   const params = new URLSearchParams(search)
   const profile = params.get('agentProfile')
   const connectionId = params.get('connection') || undefined
+  const tab = params.get('tab') ?? ''
 
-  // `agent:*` tabs exist only on the agent page. Classic would coerce one to the default Model
-  // settings while leaving `agentProfile` in the URL, inviting edits to the wrong agent.
-  if (!redesigned && profile && (params.get('tab') ?? '').startsWith('agent:')) {
+  // Classic has no owner-pinned editor for these routes. Falling through to
+  // global Settings would resolve the link against the ambient profile.
+  if (!redesigned && profile && (tab.startsWith('agent:') || (tab === 'plugins' && pluginSettingsRouteFrom(params)))) {
     return <Navigate replace to={PROFILES_ROUTE} />
   }
 

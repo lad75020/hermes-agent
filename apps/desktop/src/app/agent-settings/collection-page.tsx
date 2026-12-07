@@ -632,7 +632,7 @@ export function PluginsCollection({ owner }: { owner: AgentRouteOwner }) {
     id: row.key ?? row.name,
     name: row.name,
     removable: removableAgentPlugin(row),
-    settings: Boolean(row.settings_schema?.length),
+    settings: Boolean(row.key && row.settings_schema?.length),
     update: row.update_available && !row.pinned_sha ? p.updateToPin(updateTargetLabel(row)) : undefined
   }))
   const desktopPlugins = new Map(Object.values(desktopRecords).map(record => [`desktop:${record.id}`, record]))
@@ -648,8 +648,8 @@ export function PluginsCollection({ owner }: { owner: AgentRouteOwner }) {
   function openSettings(item: CollectionItem) {
     const row = rowFor(item)
 
-    if (row) {
-      void navigate(agentPluginSettingsHref(owner, row.key ?? row.name))
+    if (row?.key && row.settings_schema?.length) {
+      void navigate(agentPluginSettingsHref(owner, row.key))
     }
   }
 

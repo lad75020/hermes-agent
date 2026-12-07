@@ -60,6 +60,7 @@ import { $capabilitiesManagedPerAgent } from '@/store/shell-policy'
 import { usePortalShell } from '@/store/shell-variant'
 import { $gatewayRestarting, runGatewayRestart } from '@/store/system-actions'
 
+import { agentPluginSettingsHref } from '../../agent-settings/agent-page-route'
 import { Pill } from '../../settings/primitives'
 import { useSettingsOwner } from '../../settings/profile-scope'
 import { useSettingsGatewayRequest } from '../../settings/settings-owner-request'
@@ -289,39 +290,29 @@ function PackageSettingsButton({ pkg, scope }: PackageSettingsButtonProps) {
   // the shortcut to that page (#46600, #87934).
   const settingsPages = useContributions(SETTINGS_PLUGINS_AREA)
 
-  const desktopSettings =
-    !owner && Boolean(desktop && settingsPages.some(page => page.source === `plugin:${desktop.id}`))
+  let href: string | undefined
 
-  const agentSettings = Boolean(agent?.key) && Boolean(agent?.settings_schema?.length)
-  const hasSettings = desktopSettings || agentSettings
-
-  const openSettings = () => {
-    // A desktop page absorbs the package's schema form as a sub-page, so its
-    // plugin id is the one entry that covers both halves. The link carries
-    // the profile THIS page has selected: Settings keeps its own scope, and
-    // without the hand-off the page would open (and save) that one instead.
-    const route = desktopSettings ? { plugin: desktop!.id } : { agent: agent!.key! }
-
-    if (owner) {
-      const params = new URLSearchParams({ panel: 'settings', tab: 'plugins', agentProfile: owner.profile })
-      params.set('agent', agent!.key!)
-
-      if (owner.connectionId) {
-        params.set('connection', owner.connectionId)
-      }
-
-      window.location.hash = `#/settings?${params}`
-    } else {
-      window.location.hash = `#${pluginSettingsRouteHref(route, scope)}`
-    }
+  // A contributed page can host both halves in global Settings. An agent's
+  // embedded settings can only reach the schema form for that owner.
+  if (!owner && desktop && settingsPages.some(page => page.source === `plugin:${desktop.id}`)) {
+    href = pluginSettingsRouteHref({ plugin: desktop.id }, scope)
+  } else if (agent?.key && agent.settings_schema?.length) {
+    href = owner ? agentPluginSettingsHref(owner, agent.key) : pluginSettingsRouteHref({ agent: agent.key }, scope)
   }
 
   return (
     // Keep the gear slot aligned even when the package has no settings page.
     <span className="flex size-7 shrink-0 items-center justify-center">
-      {hasSettings && (
+      {href && (
         <Tip label={p.settingsToggle(pkg.name)}>
-          <Button aria-label={p.settingsToggle(pkg.name)} onClick={openSettings} size="icon" variant="ghost">
+          <Button
+            aria-label={p.settingsToggle(pkg.name)}
+            onClick={() => {
+              window.location.hash = `#${href}`
+            }}
+            size="icon"
+            variant="ghost"
+          >
             <Codicon name="settings-gear" size="0.85rem" />
           </Button>
         </Tip>

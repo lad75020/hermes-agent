@@ -1,11 +1,12 @@
 import { host } from '@hermes/plugin-sdk'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router'
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { HashRouter, MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
 import { $apiRequestScope } from '@/api/client'
-import { pluginSettingsRouteHref } from '@/contrib/settings-pages'
+import { registry } from '@/contrib/registry'
+import { pluginSettingsRouteHref, SETTINGS_PLUGINS_AREA } from '@/contrib/settings-pages'
 import { en } from '@/i18n/en'
 import { queryClient } from '@/lib/query-client'
 import { $agentPlugins, $agentPluginsStatus } from '@/store/agent-plugins'
@@ -13,6 +14,7 @@ import type * as GatewayStore from '@/store/gateway'
 import { requestGatewayForAgent } from '@/store/gateway'
 import { $notifications } from '@/store/notifications'
 import { $activeGatewayProfile, $profiles } from '@/store/profile'
+import { $gatewayState } from '@/store/session'
 import { $settingsScopeOverride } from '@/store/settings-scope'
 import { $shellChoice } from '@/store/shell-variant'
 
@@ -34,7 +36,7 @@ const plugin = {
   settings_schema: [{ description: '', key: 'region', label: 'Region', required: false, type: 'string', value: 'us' }]
 }
 
-const requestGateway = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+const requestGateway = vi.fn(async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
   if (method === 'plugins.manage') {
     return params?.action === 'list' ? { plugins: [plugin] } : { ok: true, plugin }
   }
@@ -187,6 +189,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/')
   queryClient.clear()
   window.hermesDesktop = originalDesktop
   $apiRequestScope.set({ profile: null, connectionId: null })
@@ -265,6 +268,87 @@ it.each([false, true])('opens and saves the existing plugin route with redesign=
       values: { region: 'eu' }
     })
   )
+})
+
+function mountAgentPlugins(section: string) {
+  window.history.replaceState(null, '', `/#/settings?agentProfile=research&connection=beta&${section}`)
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <HashRouter useTransitions={false}>
+        <Routes>
+          <Route element={<SettingsView onClose={closed} />} path="/settings" />
+          <Route element={null} path="/profiles" />
+        </Routes>
+        <LocationProbe />
+      </HashRouter>
+    </QueryClientProvider>
+  )
+}
+
+it.each([
+  ['collection', 'panel=capabilities&tab=plugins'],
+  ['editor', 'panel=settings&tab=agent:plugins&full=1']
+])('opens the pinned plugin form from the %s gear', async (view, section) => {
+  const gatewayState = $gatewayState.get()
+  $gatewayState.set('open')
+  onTestFinished(() => $gatewayState.set(gatewayState))
+  mountAgentPlugins(section)
+
+  if (view === 'editor') {
+    fireEvent.click(await screen.findByRole('button', { name: 'Fal' }))
+  }
+
+  const gear = await screen.findByRole('button', { name: /Settings: Fal/i })
+  fireEvent.click(gear)
+
+  const region = (await screen.findByLabelText(/Region/)) as HTMLInputElement
+  expect(region.value).toBe('us')
+  expect(screen.getByText('Fal', { exact: true })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Settings: Fal/i })).toBeNull()
+  const params = new URLSearchParams(screen.getByTestId('location').textContent?.split('?')[1])
+  expect(params.get('agentProfile')).toBe('research')
+  expect(params.get('connection')).toBe('beta')
+  expect(requestGatewayForAgent).toHaveBeenCalledWith(
+    'beta',
+    'research',
+    'plugins.manage',
+    expect.objectContaining({ action: 'list', profile: 'research' }),
+    undefined
+  )
+})
+
+it.each([false, true])('keeps global desktop pages out of pinned links with Portal=%s', async portal => {
+  const dispose = registry.register({
+    area: SETTINGS_PLUGINS_AREA,
+    id: 'demo:settings',
+    render: () => <div>Global desktop contribution</div>,
+    source: 'plugin:demo',
+    title: 'Demo settings'
+  })
+  onTestFinished(dispose)
+  $shellChoice.set(portal)
+
+  const global = mount(pluginSettingsRouteHref({ plugin: 'demo' }))
+  await screen.findByText('Global desktop contribution')
+  global.unmount()
+  mountAgentPlugins('tab=plugins&plugin=demo')
+
+  if (portal) {
+    await screen.findByRole('heading', { name: 'Plugins' })
+  } else {
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/profiles'))
+  }
+
+  expect(screen.queryByText('Global desktop contribution')).toBeNull()
+})
+
+it('omits the collection gear when the plugin has no schema route key', async () => {
+  requestGateway.mockResolvedValueOnce({ plugins: [{ ...plugin, key: undefined }] })
+  mountAgentPlugins('panel=capabilities&tab=plugins')
+
+  await screen.findByText('Fal')
+  expect(screen.queryByRole('button', { name: /Settings: Fal/i })).toBeNull()
 })
 
 it('asks before leaving Instructions with an unsaved draft and keeps it on Keep editing', async () => {
