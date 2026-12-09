@@ -1100,6 +1100,10 @@ class SessionRepository(Protocol):
         """Retag ``cli`` rows at or under the root as ``kanban`` once per root (state-meta gate); returns how many."""
         ...
 
+    def adopt_cron_session(self, session_id: SessionId, *, source: str) -> bool:
+        """Move an existing cron session to the first non-cron reply surface; preserve creation provenance."""
+        ...
+
     def touch_activity(
         self,
         session_id: SessionId,

@@ -391,6 +391,15 @@ class SessionDeleteMixin:
         meta[gate_key] = "1"
         return retagged
 
+    def adopt_cron_session(self, session_id: SessionId, *, source: str) -> bool:
+        if not session_id or not source or source == "cron":
+            return False
+        row = self._table(self._backend.scope).get(session_id)
+        if row is None or row["source"] != "cron":
+            return False
+        row["source"] = source
+        return True
+
 
 def _delegate_of(row: Mapping[str, Any], frontier: set[str]) -> bool:
     """Whether ``row`` is a delegate child of a frontier row: its ``_delegate_from`` names one, or it carries any delegate marker under one."""

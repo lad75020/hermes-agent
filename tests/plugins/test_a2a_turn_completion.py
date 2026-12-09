@@ -168,11 +168,12 @@ async def test_queued_a2a_turns_keep_their_own_complete_replies(monkeypatch, tmp
 @pytest.mark.parametrize("streamed", [False, True])
 async def test_prompt_rewrite_reaches_handler_and_original_completion(monkeypatch, tmp_path, streamed):
     from unittest.mock import AsyncMock
-    from hermes_state import SessionDB
+    from persistence_assembly import open_persistence, profile_scope
+    from tests.fixtures.storage_seed import seed_session
     from tests.gateway.test_first_turn_session_meta_rebaseline import _bootstrap, SESSION_ID
 
-    db = SessionDB(db_path=tmp_path / "rewrite.db")
-    db.create_session(SESSION_ID, source="a2a")
+    db = open_persistence(profile_scope(home=tmp_path))
+    seed_session(db, SESSION_ID, "a2a")
     runner = _bootstrap(monkeypatch, tmp_path, db)
     adapter = A2AAdapter(PlatformConfig(enabled=True, typing_indicator=False))
     runner.adapters = {adapter.platform: adapter}

@@ -697,6 +697,20 @@ class SQLiteSessionRepository:
         with refusals(holder):
             return int(retag_kanban_worker_sessions(holder, workspaces_root) or 0)
 
+    def adopt_cron_session(self, session_id: SessionId, *, source: str) -> bool:
+        if not session_id or not source or source == "cron":
+            return False
+        holder = self._store.holder()
+
+        def write(conn):
+            return conn.execute(
+                "UPDATE sessions SET source = ? WHERE id = ? AND source = 'cron'",
+                (source, session_id),
+            ).rowcount
+
+        with refusals(holder, session_id):
+            return bool(holder._execute_write(write))
+
     def touch_activity(
         self,
         session_id: SessionId,

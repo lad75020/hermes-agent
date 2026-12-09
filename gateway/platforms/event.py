@@ -175,6 +175,17 @@ class MessageEvent:
     _adapter_drains_after: bool = field(default=False, init=False, repr=False, compare=False)
     _claimed_owner: Optional[tuple[str, Any]] = field(default=None, init=False, repr=False, compare=False)
     _turn_marker_handoff: bool = field(default=False, init=False, repr=False, compare=False)
+    # Authoritative handler reply for completion hooks; stream previews/sends are not turn results.
+    _processing_final_response: Optional[str] = field(default=None, init=False, repr=False, compare=False)
+    _processing_outcome: Optional[ProcessingOutcome] = field(default=None, init=False, repr=False, compare=False)
+
+    def retain_processing_reply(
+        self, reply: str, outcome: ProcessingOutcome = ProcessingOutcome.SUCCESS,
+    ) -> None:
+        """A queued chain must keep this event's reply when later turns replace its result."""
+        if self._processing_final_response is None:
+            self._processing_final_response = reply
+            self._processing_outcome = outcome
 
     def set_turn_origin(self, origin: Any) -> None:
         """Name the Hermes producer of this event's input; any value outside ``TURN_ORIGINS`` is none."""

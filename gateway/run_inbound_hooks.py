@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import dataclasses
 import functools
 import inspect
 import logging
@@ -165,17 +164,12 @@ class GatewayInboundHooksMixin:
                 _new_text = _result.get("text")
                 if isinstance(_new_text, str):
                     from gateway.session_ingress_context import carry_callback
-                    if getattr(event, '_busy_observed', False):
-                        # Its observer closes the hooks using this exact event. Replacing it loses
-                        # the process-local admission handle assigned after this hook returns.
-                        _carry_replied_voice_answer(event, event, _new_text)
-                        event.text = _new_text
-                    else:
-                        rewritten = dataclasses.replace(event, text=_new_text)
-                        carry_callback(event, rewritten)
-                        rewritten._rewritten_from = event  # accept_interrupt reaches the adapter's event
-                        _carry_replied_voice_answer(event, rewritten, _new_text)
-                        event = rewritten
+                    # Keep the adapter-owned event: completion and streamed-final state must stay
+                    # visible to the lifecycle hooks after this rewrite. Callback provenance and
+                    # interrupt reachability survive untouched — it is the same object.
+                    carry_callback(event, event)
+                    _carry_replied_voice_answer(event, event, _new_text)
+                    event.text = _new_text
                 break
             if _action == "allow":
                 break
