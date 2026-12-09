@@ -1,6 +1,6 @@
 import { CRON_ROUTE, SETTINGS_ROUTE } from '../routes'
 
-import type { AgentRouteOwner, AgentSettingsOwner } from './data'
+import type { AgentRouteOwner } from './data'
 import {
   agentConnectionsHref,
   agentSettingsSearch,
@@ -176,15 +176,13 @@ function agentSettingsLegacyHref(owner: AgentRouteOwner, section: AgentSettingsS
   return `${SETTINGS_ROUTE}?${query}`
 }
 
-/** An installed agent plugin's schema form, pinned to its owner. */
-export function agentPluginSettingsHref(owner: AgentSettingsOwner, agentKey: string): string {
+/** One installed add-on's own settings page (`?tab=plugins&agent=<key>`), pinned to this agent. */
+export function agentPluginSettingsHref(owner: AgentRouteOwner, plugin: string): string {
   const query = new URLSearchParams({
-    agent: agentKey,
+    agent: plugin,
     agentProfile: owner.profile,
-    panel: 'settings',
     tab: 'plugins'
   })
-
   if (owner.connectionId) {
     query.set('connection', owner.connectionId)
   }

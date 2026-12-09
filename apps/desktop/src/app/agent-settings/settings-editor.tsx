@@ -5,7 +5,6 @@ import { useLocation, useNavigate } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import { TabDropdown } from '@/components/ui/tab-dropdown'
-import { pluginSettingsRouteFrom } from '@/contrib/settings-pages'
 import { useI18n } from '@/i18n'
 
 import { CapabilitiesView } from '../capabilities'
@@ -267,9 +266,7 @@ function AgentCapabilitiesSettings({
   const layout = useAgentSettingsLayoutCopy()
   const tools = capability === 'toolsets'
 
-  // The installed list consumes `plugin` as a row highlight. On a settings
-  // detail route that parameter belongs to the settings pane for its lifetime.
-  if (section === 'plugins' && pluginSettingsRouteFrom(params)) {
+  if (section === 'plugins' && (params.get('agent') || params.get('plugin'))) {
     return <AgentPluginSettings />
   }
 
@@ -386,16 +383,13 @@ function AgentPluginSettings() {
   const plugins = usePluginSettingsRoute(true)
 
   return (
-    // The outer heading names the Plugins section, not the selected plugin.
-    <SettingsBreadcrumbContext.Provider value={!plugins.target}>
-      <PluginSettingsPane
-        entries={plugins.entries}
-        missing={plugins.missing}
-        onOpen={plugins.open}
-        pending={plugins.pending}
-        target={plugins.target}
-      />
-    </SettingsBreadcrumbContext.Provider>
+    <PluginSettingsPane
+      entries={plugins.entries}
+      missing={plugins.missing}
+      onOpen={plugins.open}
+      pending={plugins.pending}
+      target={plugins.target}
+    />
   )
 }
 
