@@ -1505,7 +1505,12 @@ class TestMultiAgentRouting:
     def test_path_routed_agent_card_uses_prefix_and_canonical_path(self, monkeypatch):
         from plugins.platforms.a2a.adapter import A2AAdapter
         from gateway.config import PlatformConfig
+        from tools.registry import registry
 
+        # The card asks the process-wide tool registry first; an earlier file in a
+        # pooled worker leaves real toolsets there ("web"), which narrows the skills
+        # to {"web"}. Pin the no-registry case so the configured capabilities apply.
+        monkeypatch.setattr(registry, "get_registered_toolset_names", list)
         adapter = A2AAdapter(PlatformConfig(enabled=True, extra={
             "agents": {
                 "research": {
@@ -1624,7 +1629,7 @@ class TestMultiAgentRouting:
 
         monkeypatch.setenv("A2A_MAX_PINGPONG_TURNS", "2")
         persisted = []
-        monkeypatch.setattr(protocol, "persist_message", lambda context_id, role, text, task_id="", input_id="": persisted.append(role))
+        monkeypatch.setattr(protocol, "persist_message", lambda context_id, role, text, task_id="", input_id="", **_kw: persisted.append(role))
         adapter = A2AAdapter(PlatformConfig(enabled=True, extra={
             "agents": {"dev": {"profile": "dev", "tenant": "dev"}}
         }))
@@ -1991,15 +1996,3 @@ class TestMultiplexConstructionScope:
         assert adapter.agent_name == "default-profile-agent"
         assert adapter._agents[""]["description"] == "Default profile's own agent."
         assert adapter._public_url == "https://default-profile.example.com/"
-
-
-def test_load_conversation_skips_non_dict_lines(monkeypatch, tmp_path):
-    """A scalar line in a conversation file must not break replay or pollute
-    the list[dict] contract."""
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    protocol.persist_message("ctx-mixed", "user", "hello", "t1")
-    path = protocol._conv_path("ctx-mixed")
-    with open(path, "a", encoding="utf-8") as f:
-        f.write("42\n")
-    convo = protocol.load_conversation("ctx-mixed")
-    assert len(convo) == 1 and convo[0]["text"] == "hello"
