@@ -159,6 +159,15 @@ class MessageEvent:
     _admission_raw: Any = field(default=None, init=False, repr=False, compare=False)
     # Run-owned final presentation snapshot; never deserialized from ingress metadata.
     _notification_reply_muted: Optional[bool] = field(default=None, init=False, repr=False, compare=False)
+    # The first final reply this event's processing lane retained (a queued follow-up, an
+    # interrupted turn, A2A completion ownership); ``None`` until ``retain_processing_reply``
+    # runs. Process-local, never ingress metadata, and first-writer-wins so a later turn in
+    # the same chain cannot replace an earlier lane's reply.
+    _processing_final_response: Optional[str] = field(default=None, init=False, repr=False, compare=False)
+    # The outcome that lane retained alongside its reply (an interrupted turn owns CANCELLED);
+    # ``None`` keeps the caller's own verdict. Read back by ``_process_message_in_task`` so a
+    # retained cancellation is reported to the adapter's completion hook instead of SUCCESS.
+    _processing_outcome: Optional[ProcessingOutcome] = field(default=None, init=False, repr=False, compare=False)
     # The producer of this turn's input when Hermes produced it itself (``TURN_ORIGINS``), set by that
     # producer (``set_turn_origin``) and carried by its committed admission; never ingress metadata.
     _turn_origin: Optional[str] = field(default=None, init=False, repr=False, compare=False)
@@ -246,6 +255,18 @@ class MessageEvent:
         while event is not None:
             event._interrupt_accepted = True
             event = getattr(event, "_rewritten_from", None)
+
+    def retain_processing_reply(self, reply: str, outcome: ProcessingOutcome | None = None) -> None:
+        """Keep the first final reply this event's processing lane produced.
+
+        First writer wins: a queued follow-up drains before its chain successor, and an interrupted
+        turn retains its (empty, cancelled) completion before that successor runs, so neither loses
+        its own reply to the turn that follows it. A retained ``outcome`` is the one the completion
+        hook reports for this event; later callers without one never overwrite it."""
+        if self._processing_final_response is None:
+            self._processing_final_response = reply
+        if outcome is not None and self._processing_outcome is None:
+            self._processing_outcome = outcome
 
     def absorb_reply_expected(self, other: "MessageEvent") -> None:
         """One turn now answers *other* too: an addressed message wins, then an unknown one."""
